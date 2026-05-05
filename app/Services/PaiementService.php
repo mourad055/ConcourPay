@@ -2,170 +2,132 @@
 
 namespace App\Services;
 
-use App\Models\Inscription;
 use App\Models\Paiement;
+use App\Models\Inscription;
 use App\Models\TransactionMobileMoney;
 use App\Models\FournisseurMobileMoney;
-use App\Enums\StatutPaiement;
 use App\Contracts\AgregateurInterface;
+use App\Enums\StatutInscription;
+use App\Enums\StatutPaiement;
 use App\Exceptions\Paiement\PaiementImpossibleException;
+use App\Exceptions\Paiement\AgregateurException;
 use App\Exceptions\Paiement\WebhookSignatureException;
-use Illuminate\Support\Str;
+use App\Events\PaiementInitie;
+use App\Events\InscriptionPayee;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class PaiementService
 {
-    public function __construct(
-        private AgregateurInterface $agregateur
-    ) {}
+    public function __construct(private AgregateurInterface $agregateur) {}
 
-    public function initier(Inscription $inscription, string $telephone): Paiement
+    public function initier(array $data): Paiement
     {
-        return DB::transaction(function () use ($inscription, $telephone) {
-            $paiement = Paiement::where('inscription_id', $inscription->id)->first();
+        $inscription = Inscription::findOrFail($data['inscription_id']);
 
-            if ($paiement && $paiement->statut === StatutPaiement::CONFIRME) {
-                throw PaiementImpossibleException::make();
-            }
+        if ($inscription->statut !== StatutInscription::EN_ATTENTE) {
+            throw PaiementImpossibleException::make();
+        }
 
-            if ($paiement && $paiement->statut === StatutPaiement::EN_ATTENTE) {
-                return $paiement;
-            }
+        $paiement = $inscription->paiement;
 
-            $fournisseur = $this->detecterFournisseur($telephone);
-            if (!$fournisseur) {
-                throw PaiementImpossibleException::make();
-            }
+        if ($paiement->statut !== StatutPaiement::EN_ATTENTE) {
+            throw PaiementImpossibleException::make();
+        }
 
-            $frais = $this->calculerFrais($inscription->montant, $fournisseur);
-            $montantTotal = bcadd($inscription->montant, $frais, 2);
+        $prefixe = substr($data['telephone'], 0, 3);
+        $fournisseur = FournisseurMobileMoney::where('est_actif', true)
+            ->get()
+            ->first(function ($f) use ($prefixe) {
+                return in_array($prefixe, $f->prefixes);
+            });
 
-            $paiement = new Paiement();
-            $paiement->inscription_id = $inscription->id;
-            $paiement->moyen_paiement_id = null;
-            $paiement->montant = $inscription->montant;
-            $paiement->frais = $frais;
-            $paiement->montant_total = $montantTotal;
-            $paiement->statut = StatutPaiement::EN_ATTENTE;
-            $paiement->date_demande = now();
-            $paiement->save();
+        $transaction = TransactionMobileMoney::create([
+            'paiement_id' => $paiement->id,
+            'fournisseur_id' => $fournisseur?->id ?? 1,
+            'numero_telephone' => $data['telephone'],
+            'statut' => StatutPaiement::INITIEE->value,
+            'date_initiation' => now(),
+        ]);
 
-            event(new \App\Events\PaiementInitie($paiement));
+        $result = $this->agregateur->initierPaiement([
+            'montant' => $paiement->montant_total,
+            'telephone' => $data['telephone'],
+            'canal' => $data['canal'] ?? 'mobile_money',
+            'reference_interne' => 'CP-PAY-' . $paiement->id,
+        ]);
 
-            $this->appelerAgregateurAPI($paiement, $telephone, $fournisseur);
+        if (!$result['success']) {
+            $transaction->update(['statut' => StatutPaiement::ECHEC->value]);
+            throw AgregateurException::make();
+        }
 
-            return $paiement->fresh();
-        });
+        $transaction->update([
+            'reference_externe' => $result['reference_externe'],
+            'statut' => StatutPaiement::EN_ATTENTE->value,
+        ]);
+
+        $paiement->update([
+            'statut' => StatutPaiement::EN_ATTENTE_VALIDATION->value,
+            'moyen_paiement_id' => $data['moyen_paiement_id'],
+        ]);
+
+        PaiementInitie::dispatch($paiement);
+
+        return $paiement->load(['inscription', 'transactionMobileMoney']);
     }
 
-    public function confirmerViaWebhook(string $payload, string $signature): void
+    public function traiterWebhook(array $payload, string $signature): void
     {
-        if (!$this->agregateur->verifierSignatureWebhook($payload, $signature)) {
+        if (!$this->agregateur->verifierSignatureWebhook(json_encode($payload), $signature)) {
             throw WebhookSignatureException::make();
         }
 
-        $donnees = json_decode($payload, true);
-        $referenceExterne = $donnees['reference_externe'] ?? null;
+        $referenceExterne = $payload['transaction_id'] ?? null;
 
         if (!$referenceExterne) {
-            Log::warning('Webhook invalide : pas de reference_externe');
+            Log::warning('Webhook reçu sans transaction_id', $payload);
             return;
         }
 
-        DB::transaction(function () use ($donnees, $referenceExterne) {
-            $transaction = TransactionMobileMoney::where('reference_externe', $referenceExterne)
-                ->lockForUpdate()
-                ->first();
+        $transaction = TransactionMobileMoney::where('reference_externe', $referenceExterne)->first();
 
-            if (!$transaction) {
-                Log::warning('Transaction non trouvée', ['reference_externe' => $referenceExterne]);
-                return;
-            }
+        if (!$transaction) {
+            Log::warning('Transaction introuvable', ['ref' => $referenceExterne]);
+            return;
+        }
 
-            $statut = $donnees['statut'] ?? 'ECHOUEE';
+        if (in_array($transaction->statut, [StatutPaiement::CONFIRMEE, StatutPaiement::ECHEC])) {
+            return;
+        }
+
+        DB::transaction(function () use ($transaction, $payload) {
+            $estSucces = strtoupper($payload['status'] ?? '') === 'SUCCESS';
 
             $transaction->update([
-                'statut' => $statut,
-                'code_reponse' => $donnees['code_reponse'] ?? null,
-                'message_reponse' => $donnees['message_reponse'] ?? null,
-                'payload_webhook' => $donnees,
-                'date_confirmation' => now(),
+                'statut' => $estSucces ? StatutPaiement::CONFIRMEE->value : StatutPaiement::ECHEC->value,
+                'code_reponse' => $payload['code'] ?? null,
+                'message_reponse' => $payload['message'] ?? null,
+                'payload_webhook' => json_encode($payload),
+                'date_confirmation' => $estSucces ? now() : null,
             ]);
 
-            if ($statut === 'CONFIRMEE') {
-                $paiement = $transaction->paiement;
+            $paiement = $transaction->paiement;
+            $inscription = $paiement->inscription;
+
+            if ($estSucces) {
                 $paiement->update([
-                    'statut' => StatutPaiement::CONFIRME,
+                    'statut' => StatutPaiement::CONFIRMEE->value,
                     'date_confirmation' => now(),
                 ]);
-
-                $inscription = $paiement->inscription;
-                $inscription->update(['statut' => \App\Enums\StatutInscription::CONFIRMEE]);
-
-                event(new \App\Events\PaiementConfirme($paiement, $transaction));
+                $inscription->update([
+                    'statut' => StatutInscription::PAYEE->value,
+                ]);
+                InscriptionPayee::dispatch($inscription);
             } else {
-                $paiement = $transaction->paiement;
-                $paiement->update(['statut' => StatutPaiement::ECHOUE]);
+                $paiement->update(['statut' => StatutPaiement::ECHEC->value]);
+                $inscription->update(['statut' => StatutInscription::ECHOUEE->value]);
             }
         });
-    }
-
-    public function obtenir(int $id): Paiement
-    {
-        return Paiement::with(['inscription', 'transactionMobileMoney'])->findOrFail($id);
-    }
-
-    private function detecterFournisseur(string $telephone): ?FournisseurMobileMoney
-    {
-        $telephone = preg_replace('/[^\d]/', '', $telephone);
-        $prefix = substr($telephone, -9, 3);
-
-        return FournisseurMobileMoney::where('est_actif', true)
-            ->get()
-            ->first(function ($fournisseur) use ($prefix) {
-                return in_array($prefix, $fournisseur->prefixes ?? []);
-            });
-    }
-
-    private function calculerFrais(string $montant, FournisseurMobileMoney $fournisseur): string
-    {
-        $taux = match ($fournisseur->code) {
-            'MTN' => 0.03,
-            'ORANGE' => 0.025,
-            'MOOV' => 0.025,
-            default => 0.03,
-        };
-
-        return bcmul($montant, (string)$taux, 2);
-    }
-
-    private function appelerAgregateurAPI(Paiement $paiement, string $telephone, FournisseurMobileMoney $fournisseur): void
-    {
-        try {
-            $reponse = $this->agregateur->initierPaiement([
-                'montant' => $paiement->montant_total,
-                'telephone' => $telephone,
-                'canal' => $fournisseur->code,
-                'reference_interne' => Str::uuid(),
-            ]);
-
-            if ($reponse['success']) {
-                TransactionMobileMoney::create([
-                    'paiement_id' => $paiement->id,
-                    'fournisseur_id' => $fournisseur->id,
-                    'numero_telephone' => $telephone,
-                    'reference_externe' => $reponse['reference_externe'],
-                    'statut' => StatutPaiement::EN_ATTENTE,
-                    'date_initiation' => now(),
-                ]);
-            }
-        } catch (\Exception $e) {
-            Log::error('Erreur appel API Agrégateur', [
-                'paiement_id' => $paiement->id,
-                'error' => $e->getMessage(),
-            ]);
-            throw $e;
-        }
     }
 }

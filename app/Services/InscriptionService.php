@@ -3,74 +3,55 @@
 namespace App\Services;
 
 use App\Models\Inscription;
-use App\Models\Candidat;
 use App\Models\Concours;
+use App\Models\Paiement;
 use App\Enums\StatutInscription;
+use App\Enums\StatutPaiement;
 use App\Exceptions\Inscription\ConcoursFermeException;
 use App\Exceptions\Inscription\InscriptionDoublonException;
-use Illuminate\Support\Str;
+use App\Events\InscriptionCreee;
 
 class InscriptionService
 {
-    public function creer(Candidat $candidat, Concours $concours, array $donnees = []): Inscription
+    public function creer(array $data): Inscription
     {
+        $concours = Concours::findOrFail($data['concours_id']);
+
         if (!$concours->estOuvert()) {
             throw ConcoursFermeException::make();
         }
 
-        $existante = Inscription::where('candidat_id', $candidat->id)
-            ->where('concours_id', $concours->id)
+        $doublon = Inscription::where('candidat_id', $data['candidat_id'])
+            ->where('concours_id', $data['concours_id'])
             ->exists();
 
-        if ($existante) {
+        if ($doublon) {
             throw InscriptionDoublonException::make();
         }
 
-        $inscription = new Inscription();
-        $inscription->candidat_id = $candidat->id;
-        $inscription->concours_id = $concours->id;
-        $inscription->numero_inscription = $this->genererNumeroInscription();
-        $inscription->montant = $concours->montant_inscription;
-        $inscription->statut = StatutInscription::EN_ATTENTE;
-        $inscription->date_inscription = now();
-        $inscription->save();
+        $numeroInscription = 'CP-' . date('Y') . '-'
+            . str_pad(Inscription::count() + 1, 5, '0', STR_PAD_LEFT);
 
-        event(new \App\Events\InscriptionCreee($inscription));
+        $inscription = Inscription::create([
+            'candidat_id' => $data['candidat_id'],
+            'concours_id' => $data['concours_id'],
+            'numero_inscription' => $numeroInscription,
+            'statut' => StatutInscription::EN_ATTENTE->value,
+            'montant' => $concours->montant_inscription,
+            'date_inscription' => now(),
+        ]);
 
-        return $inscription;
-    }
+        Paiement::create([
+            'inscription_id' => $inscription->id,
+            'montant' => $concours->montant_inscription,
+            'frais' => 0,
+            'montant_total' => $concours->montant_inscription,
+            'statut' => StatutPaiement::EN_ATTENTE->value,
+            'date_demande' => now(),
+        ]);
 
-    public function changerStatut(Inscription $inscription, StatutInscription $statut): void
-    {
-        if ($inscription->statut === $statut) {
-            return;
-        }
+        InscriptionCreee::dispatch($inscription);
 
-        $inscription->update(['statut' => $statut]);
-
-        if ($statut === StatutInscription::CONFIRMEE) {
-            event(new \App\Events\InscriptionPayee($inscription, $inscription->paiement));
-        }
-    }
-
-    public function obtenir(int $id): Inscription
-    {
-        return Inscription::findOrFail($id);
-    }
-
-    public function obtenirParCandidat(Candidat $candidat): \Illuminate\Database\Eloquent\Collection
-    {
-        return Inscription::where('candidat_id', $candidat->id)
-            ->with(['concours', 'paiement'])
-            ->get();
-    }
-
-    private function genererNumeroInscription(): string
-    {
-        do {
-            $numero = strtoupper(Str::random(3)) . '-' . date('Y') . '-' . str_pad(rand(0, 99999), 5, '0', STR_PAD_LEFT);
-        } while (Inscription::where('numero_inscription', $numero)->exists());
-
-        return $numero;
+        return $inscription->load(['paiement', 'concours', 'candidat']);
     }
 }
