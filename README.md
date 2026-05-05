@@ -40,7 +40,53 @@ Construite avec **Laravel 13**, elle utilise une architecture événementielle e
 
 ---
 
-## 🔌 API REST V1
+## 🎯 Services Métier (`app/Services/`)
+
+### InscriptionService
+Gère la création des inscriptions avec validation :
+- Vérifie que le concours est ouvert
+- Contrôle unicité (candidat + concours)
+- Génère numéro unique
+- Crée paiement initial
+- Dispatch événement `InscriptionCreee`
+
+```php
+$service = new InscriptionService();
+$inscription = $service->creer([
+    'candidat_id' => 1,
+    'concours_id' => 1,
+]);
+```
+
+### PaiementService
+Orchestration complète des paiements :
+- Initiation paiement avec détection fournisseur
+- Appel agrégateur API
+- Traitement webhooks asynchrone
+- Mise à jour statuts inscription/paiement
+
+```php
+$service = new PaiementService($agregateur);
+$paiement = $service->initier([
+    'inscription_id' => 1,
+    'telephone' => '699000001',
+]);
+```
+
+### NotificationService
+Envoi notifications multi-canaux :
+- SMS via contrat SMSInterface
+- Email logging en mode local
+- Tracking tentatives d'envoi
+- Gestion erreurs gracieuse
+
+### RecuService
+Génération récépissés paiement :
+- PDF via contrat PDFInterface
+- Numéro recu unique
+- Sérialisation en storage
+
+---
 
 ### Base URL
 ```

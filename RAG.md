@@ -76,7 +76,49 @@
 
 ---
 
-## 3. ROUTES API V1
+## 3. SERVICES MÉTIER
+
+### InscriptionService
+```php
+public function creer(array $data): Inscription
+```
+- Crée une inscription candidat-concours unique
+- Valide que le concours est ouvert
+- Génère numéro d'inscription (CP-AAAA-NNNNN)
+- Crée paiement associé (EN_ATTENTE)
+- Dispatche événement `InscriptionCreee`
+
+### PaiementService
+```php
+public function initier(array $data): Paiement
+public function traiterWebhook(array $payload, string $signature): void
+```
+- Initie paiement via agrégateur Mobile Money
+- Détecte fournisseur par préfixe téléphone
+- Crée transaction mobile money
+- Traite webhooks de confirmation asynchrone
+- Met à jour statut inscription quand paiement confirmé
+
+### NotificationService
+```php
+public function envoyerConfirmation(Inscription $inscription): void
+```
+- Envoie SMS confirmation (via contrat SMSInterface)
+- Envoie Email confirmation
+- Crée traces notifications en base
+- Gère erreurs d'envoi
+
+### RecuService
+```php
+public function generer(Paiement $paiement): RecuPaiement
+```
+- Génère PDF récépissé (via contrat PDFInterface)
+- Sauvegarde fichier PDF
+- Crée enregistrement RecuPaiement en base
+
+---
+
+## 3B. ROUTES API V1
 
 ### Configuration Routes (`routes/api.php`)
 Toutes les routes sont préfixées par `/api/v1/` (automatiquement géré par Laravel 13).
