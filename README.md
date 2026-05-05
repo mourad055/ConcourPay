@@ -27,7 +27,7 @@
 
 ## 🚀 À propos
 
-**ConcourPay** est une plateforme Laravel moderne conçue pour gérer :
+**ConcourPay** est une plateforme Laravel 13 moderne conçue pour gérer :
 - ✅ Les inscriptions aux concours
 - ✅ Le traitement des paiements par Mobile Money
 - ✅ La génération de récépissés
@@ -35,6 +35,60 @@
 - ✅ Le suivi des transactions
 
 Construite avec **Laravel 13**, elle utilise une architecture événementielle et une gestion des files d'attente robuste pour les traitements asynchrones.
+
+**Status**: ✅ API REST V1 opérationnelle avec 13 endpoints
+
+---
+
+## 🔌 API REST V1
+
+### Base URL
+```
+http://localhost:8000/api/v1
+```
+
+### Endpoints
+
+#### Authentication (Public)
+```
+POST   /auth/register    - Inscription candidat
+POST   /auth/login       - Connexion candidat
+POST   /auth/logout      - Déconnexion [auth:sanctum]
+```
+
+#### Concours (Public)
+```
+GET    /concours         - Liste tous les concours
+GET    /concours/{id}    - Détails d'un concours
+```
+
+#### Inscriptions [auth:sanctum]
+```
+POST   /inscriptions     - Créer une inscription
+GET    /inscriptions/{id}     - Détails inscription
+GET    /inscriptions/{id}/statut - Vérifier statut
+```
+
+#### Paiements
+```
+GET    /paiements/moyens        - Liste moyens de paiement
+POST   /paiements/webhook       - Webhook fournisseur
+POST   /paiements/initier       - Initier paiement [auth:sanctum]
+GET    /paiements/{id}/statut   - Statut paiement [auth:sanctum]
+```
+
+#### Recus [auth:sanctum]
+```
+GET    /recus/{id}      - Télécharger reçu paiement
+```
+
+### Response Format
+```json
+{
+  "data": {},
+  "message": "Texte descriptif"
+}
+```
 
 ---
 
@@ -192,6 +246,22 @@ MTN_API_KEY=your-key
 ORANGE_API_KEY=your-key
 ```
 
+### Configuration des Routes API (`bootstrap/app.php`)
+
+**Important**: Laravel 13 ajoute automatiquement le préfixe `/api` aux routes dans `routes/api.php`. 
+- ❌ Ne pas ajouter `apiPrefix: 'api'` (déjà implicite)
+- ✅ Utiliser `Route::prefix('v1')` pour `/api/v1/*`
+
+### Middlewares API
+
+**ForceJsonResponse** (`app/Http/Middleware/ForceJsonResponse.php`)
+- Force toutes les réponses en format JSON
+- Ajoute l'en-tête `Accept: application/json`
+
+**VerifyHmacSignature** (`app/Http/Middleware/VerifyHmacSignature.php`)
+- Vérifie la signature HMAC des webhooks
+- Rejette les requêtes sans signature valide
+
 ### Configuration des Files d'Attente
 
 Pour utiliser une queue asynchrone (recommandé en production) :
@@ -209,36 +279,31 @@ Pour utiliser une queue asynchrone (recommandé en production) :
 
 ### Démarrage du serveur de développement
 ```bash
-composer run dev
+php artisan serve
 ```
 
-Cette commande lance en parallèle :
-- Serveur PHP (`php artisan serve`)
-- Worker queue (`php artisan queue:listen`)
-- Logs en temps réel (`php artisan pail`)
-- Vite dev server (`npm run dev`)
+Le serveur démarre sur `http://localhost:8000`
 
-### API Endpoints (à implémenter)
+### Tester les Endpoints API
 
-#### Inscriptions
+#### 1. Récupérer les concours (public)
 ```bash
-POST   /api/inscriptions           # Créer une inscription
-GET    /api/inscriptions           # Lister les inscriptions
-GET    /api/inscriptions/{id}      # Détails d'une inscription
-PATCH  /api/inscriptions/{id}      # Mettre à jour
-DELETE /api/inscriptions/{id}      # Supprimer
+curl http://localhost:8000/api/v1/concours \
+  -H "Accept: application/json"
 ```
 
-#### Paiements
-```bash
-POST   /api/paiements              # Initier un paiement
-GET    /api/paiements/{id}         # Détails d'un paiement
-POST   /api/paiements/{id}/confirmer # Confirmer un paiement
+Response:
+```json
+{
+  "data": [],
+  "message": "Liste des concours récupérée avec succès"
+}
 ```
 
-#### Webhooks
+#### 2. Lister les middlewares et routes
 ```bash
-POST   /api/webhooks/mobile-money  # Webhook Mobile Money
+php artisan route:list
+php artisan route:list | grep api/v1
 ```
 
 ---

@@ -1,6 +1,6 @@
 # ConcourPay - RAG Context File (Contexte pour Récupération Augmentée)
 
-**Dernière mise à jour** : Mai 2026
+**Dernière mise à jour** : 5 Mai 2026
 
 ---
 
@@ -13,6 +13,8 @@
 - Génération de récépissés et suivi des transactions
 
 **Stack**: Laravel 13, PHP 8.3+, SQLite/MySQL, Redis, Tailwind CSS, Vite
+
+**Status**: ✅ Routes API `/api/v1/*` complètement opérationnelles (13 endpoints)
 
 ---
 
@@ -74,7 +76,70 @@
 
 ---
 
-## 3. MODÈLES DE DONNÉES
+## 3. ROUTES API V1
+
+### Configuration Routes (`routes/api.php`)
+Toutes les routes sont préfixées par `/api/v1/` (automatiquement géré par Laravel 13).
+
+### Authentication Routes (Public)
+```
+POST   /api/v1/auth/register          - AuthController@register
+POST   /api/v1/auth/login             - AuthController@login
+POST   /api/v1/auth/logout            - AuthController@logout [auth:sanctum]
+```
+
+### Concours Routes (Public)
+```
+GET    /api/v1/concours               - ConcoursController@index
+GET    /api/v1/concours/{id}          - ConcoursController@show
+```
+
+### Inscription Routes
+```
+POST   /api/v1/inscriptions           - InscriptionController@store [auth:sanctum]
+GET    /api/v1/inscriptions/{id}      - InscriptionController@show [auth:sanctum]
+GET    /api/v1/inscriptions/{id}/statut - InscriptionController@statut [auth:sanctum]
+```
+
+### Payment Routes
+```
+GET    /api/v1/paiements/moyens       - PaiementController@moyens (Public)
+POST   /api/v1/paiements/webhook      - PaiementController@webhook (Webhook)
+POST   /api/v1/paiements/initier      - PaiementController@initier [auth:sanctum]
+GET    /api/v1/paiements/{id}/statut  - PaiementController@statut [auth:sanctum]
+```
+
+### Receipt Routes
+```
+GET    /api/v1/recus/{id}             - RecuController@show [auth:sanctum]
+```
+
+### Middlewares API
+- `ForceJsonResponse` : Force toutes les réponses en JSON
+- `VerifyHmacSignature` : Valide les signatures HMAC des webhooks
+- `auth:sanctum` : Authentification via Laravel Sanctum
+
+### Response Format
+```json
+{
+  "data": [],
+  "message": "Description du résultat"
+}
+```
+
+### HTTP Status Codes
+- `200 OK` : Requête réussie
+- `201 Created` : Ressource créée
+- `400 Bad Request` : Erreur de validation
+- `401 Unauthorized` : Authentification requise
+- `403 Forbidden` : Accès refusé
+- `404 Not Found` : Ressource non trouvée
+- `422 Unprocessable Entity` : Erreur de validation
+- `500 Internal Server Error` : Erreur serveur
+
+---
+
+## 3B. MODÈLES DE DONNÉES
 
 ### Entity Relationship Diagram (ERD)
 
