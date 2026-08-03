@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 class ApiService {
   static const String baseUrl = 'http://localhost:8000/api/v1';
+  static const String aangaraaKey = 'M1S6-1329-VDIN-HZ5R';
 
   final Dio _dio = Dio(BaseOptions(
     baseUrl: baseUrl,
@@ -14,7 +15,6 @@ class ApiService {
   ));
 
   String? _token;
-
   void setToken(String token) => _token = token;
 
   Map<String, String> get _authHeaders => {
@@ -43,20 +43,27 @@ class ApiService {
     return response.data['data'];
   }
 
-  // UC8 — Initier paiement
+  // UC8 — Initier paiement via AangaraaPay
   Future<Map<String, dynamic>> initierPaiement({
     required String inscriptionId,
-    required String moyenPaiementId,
+    required String operateur, // Orange_Cameroon ou MTN_Cameroon
     required String numeroTelephone,
   }) async {
     final response = await _dio.post('/paiements/initier',
       data: {
-        'inscription_id': inscriptionId,
-        'moyen_paiement_id': moyenPaiementId,
+        'inscription_id':   inscriptionId,
+        'operateur':        operateur,
         'numero_telephone': numeroTelephone,
       },
       options: Options(headers: _authHeaders));
     return response.data['data'];
+  }
+
+  // UC11 — Vérifier statut paiement
+  Future<String> getStatutPaiement(String paiementId) async {
+    final response = await _dio.get('/paiements/$paiementId/statut',
+      options: Options(headers: _authHeaders));
+    return response.data['data']['statut'];
   }
 
   // UC14 — Reçu

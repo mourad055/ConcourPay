@@ -27,3 +27,7 @@ flutter:
   assets:
     - assets/images/bg_connexion.png
     - assets/images/payment.png
+    - assets/images/mtn_momo.png
+    - assets/images/orange_money.png
+    - assets/images/bg_accueil.png
+    

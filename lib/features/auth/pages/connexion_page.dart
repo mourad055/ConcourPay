@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../concours/pages/accueil_page.dart';
+import 'creer_compte_page.dart';
 const kGreen = Color(0xFF1B8A4A);
 
 class ConnexionPage extends StatefulWidget {
@@ -235,9 +236,24 @@ class _ConnexionPageState extends State<ConnexionPage> {
                     TextFormField(
                       controller: _emailCtrl,
                       keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        hintText: 'sindiely@gmail.com' ,
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        hintStyle: const TextStyle(color: Color(0xFF999999), fontSize: 13),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFD0D0D0), width: 1.5),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFD0D0D0), width: 1.5),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFF1B8A4A), width: 2),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        hintText: 'votre@email.com',
                       ),
                       validator: (val) {
                         if (val == null || val.isEmpty) return 'Requis';
@@ -258,8 +274,23 @@ class _ConnexionPageState extends State<ConnexionPage> {
                       controller: _passwordCtrl,
                       obscureText: !_showPassword,
                       decoration: InputDecoration(
-                        hintText: 'Min. 6 caracteres',
-                        border: const OutlineInputBorder(),
+                        hintStyle: const TextStyle(color: Color(0xFF999999), fontSize: 13),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFD0D0D0), width: 1.5),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFFD0D0D0), width: 1.5),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Color(0xFF1B8A4A), width: 2),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        hintText: 'Min. 6 caractères',
                         suffixIcon: IconButton(
                           icon: Icon(
                             _showPassword
@@ -300,7 +331,7 @@ class _ConnexionPageState extends State<ConnexionPage> {
                     const SizedBox(height: 16),
                     const Center(
                       child: Text(
-                        'Pas encore de compte ? Creer un compte',
+                        'Pas encore de compte ? Créer un compte',
                         style: TextStyle(
                           fontSize: 11,
                           color: kGreen,
