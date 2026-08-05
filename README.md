@@ -1,16 +1,22 @@
-# concours_pay
+# ConcoursPay Frontend Web
 
-A new Flutter project.
+Application Flutter Web pour le paiement des frais de concours au Cameroun.
 
-## Getting Started
+## Installation
 
-This project is a starting point for a Flutter application.
+flutter pub get
+flutter run -d chrome
 
-A few resources to get you started if this is your first Flutter project:
+## Backend
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Branche: backend
+URL: http://localhost:8000/api/v1
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Agregateur
+
+AangaraaPay - Orange Money et MTN Mobile Money
+
+## Equipe
+
+- Frontend Web: BALLA MESSADOM Sindiely Laetitia
+- ESTLC GSI 2025-2026
